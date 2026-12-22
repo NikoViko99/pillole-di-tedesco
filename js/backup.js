@@ -19,7 +19,8 @@
       words: Array.from(db.words.values()),
       progress,
       deleted: db.meta.deleted || [],
-      daysDone: db.meta.daysDone || []
+      daysDone: db.meta.daysDone || [],
+      daily: db.meta.daily || null // sessione dello Studio giornaliero: importata lo stesso giorno riprende da dov'era
     };
   }
 
@@ -156,12 +157,19 @@
     }
     pass('values');
 
+    // Sessione del giorno: è un di più, quindi se manca (backup più vecchi) o non è valida si ignora
+    const d = data.daily;
+    const dailyOk = d && typeof d === 'object' && U.isValidDay(d.date) && isNonNegInt(d.total) && isNonNegInt(d.done) &&
+      typeof d.finished === 'boolean' && d.counts && ['right', 'hard', 'wrong'].every(k => isNonNegInt(d.counts[k])) &&
+      Array.isArray(d.queue) && d.queue.every(e => e && ids.has(e.id) && ['de', 'it'].includes(e.dir));
+
     return {
       checks, error: null,
       snap: {
         words: data.words, progress: data.progress, settings: st,
         deleted: Array.isArray(data.deleted) ? data.deleted : [],
         daysDone: Array.isArray(data.daysDone) ? data.daysDone.filter(U.isValidDay) : [],
+        daily: dailyOk ? d : null,
         lastBackup: data.exportedAt || null, deckVersion: data.deckVersion || 0,
         count: data.words.length, exportedAt: data.exportedAt || null
       }

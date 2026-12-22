@@ -2,7 +2,7 @@
    Regola: l'app usa sempre una copia salvata completa, tutta della stessa versione.
    La versione nuova si scarica per intero in una copia a parte e resta in attesa; subentra quando
    l'utente tocca "Aggiorna" (messaggio 'attiva') o alla prima apertura dopo aver chiuso l'app. */
-const VERSION = '0.3.1'; // deve coincidere con js/version.js e version.json
+const VERSION = '0.3.2'; // deve coincidere con js/version.js e version.json
 const CACHE = 'pillole-' + VERSION;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',

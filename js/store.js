@@ -155,6 +155,7 @@
       deleted: snap.deleted || [], daysDone: snap.daysDone || [],
       lastBackup: snap.lastBackup || null, deckVersion: snap.deckVersion || 0
     };
+    if (snap.daily) meta.daily = snap.daily; // vale solo se è di oggi (vedi dailySession in ui.js)
     Object.entries(meta).forEach(([k, v]) => t.objectStore('meta').put(v, k));
     await tx2p(t);
     await load();
