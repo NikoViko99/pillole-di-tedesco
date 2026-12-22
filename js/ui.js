@@ -185,9 +185,14 @@
 
   function frontHtml(w, e, write) {
     let lang, big, note = '';
-    if (e.dir === 'de') { lang = 'tedesco'; big = w.de; }
-    else { lang = 'italiano'; big = w.it[0]; if (w.note) note = '(' + w.note + ')'; }
-    const hint = write ? (e.dir === 'de' ? 'scrivi in italiano' : 'scrivi in tedesco') : 'tocca la carta per girarla';
+    const tense = w.tense ? D.TENSES[w.tense] : '';
+    if (e.dir === 'de') { lang = 'tedesco' + (tense ? ' · ' + tense : ''); big = w.de; }
+    else {
+      lang = 'italiano'; big = w.it[0];
+      const notes = [w.note, tense && tense + ', er/sie/es'].filter(Boolean);
+      if (notes.length) note = '(' + notes.join(' · ') + ')';
+    }
+    const hint = write ? (e.dir === 'de' ? (tense ? 'scrivi l\u2019infinito in italiano' : 'scrivi in italiano') : 'scrivi in tedesco') : 'tocca la carta per girarla';
     return `<div class="front-body"><div class="lang">${lang}</div>
       <div><div class="big">${esc(big)}</div>${note ? `<div class="note">${esc(note)}</div>` : ''}</div>
       <div class="hint">${hint}</div></div>`;
@@ -202,21 +207,22 @@
     if (!v) return '';
     const pres = v.pres && v.pres.length === 6 ? `<div><h4>Presente</h4>${conjRows(v.pres, v.hl)}</div>` : '';
     const prat = v.prat && v.prat.length === 6 ? `<div><h4>Präteritum</h4>${conjRows(v.prat, [])}</div>` : '';
-    const refl = /^sich /.test(w.de);
+    const refl = /^sich /.test(w.inf || w.de);
     const perf = v.aux && v.part && AUX[v.aux]
       ? `<div><h4>Perfekt</h4>${conjRows(AUX[v.aux].map((a, i) => a + ' ' + (refl ? REFL[i] + ' ' : '') + v.part), [])}</div>` : '';
     if (!pres && !perf && !prat) return '';
     const top = prat && pres ? `<div class="conj-cols">${pres}${prat}</div>` : pres + prat;
-    return `<div class="conj">${top}${perf}</div>`;
+    return `<div class="conj${[pres, prat, perf].filter(Boolean).length > 1 ? ' two' : ''}">${top}${perf}</div>`;
   }
 
   function backHtml(w) {
-    const tr = esc(w.it.join(', ')) + (w.note ? ' <span class="muted">(' + esc(w.note) + ')</span>' : '');
+    const par = [w.inf, w.note].filter(Boolean).join(', '); // nei tempi verbali: infinito tedesco
+    const tr = esc(w.it.join(', ')) + (par ? ' <span class="muted">(' + esc(par) + ')</span>' : '');
     const band = w.type === 'noun'
       ? `<div class="band ${w.art}">${D.ARTICLES[w.art]}${w.art === 'pl' ? '<small>plurale</small>' : ''}</div>` : '';
-    const ex = w.ex ? `<div class="ex">${esc(w.ex)}</div>` : '';
-    return `${band}<div class="back-body"><div class="word">${esc(w.de)}</div><div class="tr">${tr}</div>
-      ${w.type === 'verb' ? verbHtml(w) : ''}${ex}</div>`;
+    const ex = w.ex ? `<div class="ex">${esc(w.ex)}</div>${w.exIt ? `<div class="ex-it">${esc(w.exIt)}</div>` : ''}` : '';
+    return `${band}<div class="back-body"><div class="back-in"><div class="word">${esc(w.de)}</div><div class="tr">${tr}</div>
+      ${w.type === 'verb' ? verbHtml(w) : ''}${ex}</div></div>`;
   }
 
   function gradesHtml(e) {
@@ -406,7 +412,7 @@
       if (f.theme && w.theme !== f.theme) return false;
       if (f.level && w.level !== f.level) return false;
       if (!q) return true;
-      const hay = U.stripAccents([deText(w), w.it.join(' ')].join(' ').toLowerCase()).replace(/ß/g, 'ss');
+      const hay = U.stripAccents([deText(w), w.inf || '', w.it.join(' ')].join(' ').toLowerCase()).replace(/ß/g, 'ss');
       return hay.includes(q.replace(/ß/g, 'ss'));
     }).sort((a, b) => a.de.localeCompare(b.de, 'de'));
   }
@@ -443,12 +449,12 @@
 
   // ---------- Modulo parola ----------
   function emptyForm() {
-    return { id: null, de: '', type: 'noun', art: '', level: '', it: [''], note: '', theme: '', ex: '',
+    return { id: null, de: '', type: 'noun', art: '', level: '', it: [''], note: '', theme: '', ex: '', exIt: '', tense: '',
       pres: ['', '', '', '', '', ''], aux: '', part: '', prat: ['', '', '', '', '', ''], open: false, errors: [] };
   }
   function formFromWord(w) {
     const v = w.verb || {};
-    return { id: w.id, de: w.de, type: w.type, art: w.art || '', level: w.level || '', it: w.it.slice(), note: w.note || '', theme: w.theme, ex: w.ex || '',
+    return { id: w.id, de: w.de, type: w.type, art: w.art || '', level: w.level || '', it: w.it.slice(), note: w.note || '', theme: w.theme, ex: w.ex || '', exIt: w.exIt || '', tense: w.tense || '',
       pres: v.pres ? v.pres.slice() : ['', '', '', '', '', ''], aux: v.aux || '', part: v.part || '',
       prat: v.prat ? v.prat.slice() : ['', '', '', '', '', ''], open: false, errors: [] };
   }
@@ -462,7 +468,7 @@
     return `<div class="screen">
       <div class="subhead"><button class="backlink" data-act="go" data-s="words">‹ Parole</button><h1>${f.id ? 'Modifica parola' : 'Nuova parola'}</h1><span></span></div>
       ${f.errors.length ? `<div class="errors">${f.errors.map(esc).join('<br>')}</div>` : ''}
-      <div class="field"><label>Parola tedesca${f.type === 'verb' ? ' (infinito intero, anche se separabile)' : ''}</label>
+      <div class="field"><label>Parola tedesca${f.type === 'verb' ? (f.tense ? ' (' + D.TENSES[f.tense] + ', forma er/sie/es)' : ' (infinito intero, anche se separabile)') : ''}</label>
         <input class="input" data-f="de" value="${esc(f.de)}" ${noCorr}></div>
       <div class="field"><span class="lbl">Tipo</span><div class="chips">${chipsOf('fType', Object.entries(D.TYPES), f.type)}</div></div>
       ${f.type === 'noun' ? `<div class="field"><span class="lbl">Articolo</span><div class="chips">${chipsOf('fArt', Object.entries(D.ARTICLE_LABELS), f.art)}</div></div>` : ''}
@@ -476,11 +482,13 @@
         <select class="input" data-f="theme"><option value="">Scegli un tema</option>${allThemes().map(th => `<option ${th === f.theme ? 'selected' : ''}>${esc(th)}</option>`).join('')}</select></div>
       <div class="field"><label>Frase di esempio</label>
         <input class="input" data-f="ex" value="${esc(f.ex)}" ${noCorr}></div>
+      <div class="field"><label>Traduzione della frase (facoltativa)</label>
+        <input class="input" data-f="exIt" value="${esc(f.exIt)}" ${noCorr}></div>
       ${f.type === 'verb' ? `<details class="conj-form" id="conjForm" ${f.open ? 'open' : ''}><summary>Coniugazione (facoltativa)</summary>
-        <div class="lbl muted small">Presente</div>${pgrid('pres', f.pres)}
-        <div class="field"><span class="lbl">Perfekt: ausiliare</span><div class="chips">${chipsOf('fAux', [['haben', 'haben'], ['sein', 'sein']], f.aux)}</div></div>
-        <div class="field"><label>Participio</label><input class="input" data-f="part" value="${esc(f.part)}" ${noCorr}></div>
-        <div class="lbl muted small">Präteritum (solo sein, haben e modali)</div>${pgrid('prat', f.prat)}
+        ${f.tense ? '' : `<div class="lbl muted small">Presente</div>${pgrid('pres', f.pres)}`}
+        ${f.tense === 'prat' ? '' : `<div class="field"><span class="lbl">Perfekt: ausiliare</span><div class="chips">${chipsOf('fAux', [['haben', 'haben'], ['sein', 'sein']], f.aux)}</div></div>
+        <div class="field"><label>Participio</label><input class="input" data-f="part" value="${esc(f.part)}" ${noCorr}></div>`}
+        ${f.tense === 'perf' ? '' : `<div class="lbl muted small">Präteritum${f.tense ? '' : ' (solo sein, haben e modali)'}</div>${pgrid('prat', f.prat)}`}
       </details>` : ''}
       <div class="row2"><button class="btn" data-act="go" data-s="words">Annulla</button><button class="btn primary" data-act="saveWord">Salva</button></div>
     </div>`;
@@ -514,8 +522,9 @@
     if (errors.length) { f.errors = errors; render(); window.scrollTo(0, 0); return; }
     const old = f.id ? db.words.get(f.id) : null;
     const w = Object.assign({}, old || { id: 'u' + Date.now().toString(36), user: true, created: Date.now(), active: true, freq: null }, {
-      de, type: f.type, level: f.level, it, note: clean(f.note), theme: f.theme, ex: clean(f.ex)
+      de, type: f.type, level: f.level, it, note: clean(f.note), theme: f.theme, ex: clean(f.ex), exIt: clean(f.exIt)
     });
+    if (f.type !== 'verb') { delete w.tense; delete w.base; delete w.inf; }
     if (f.type === 'noun') w.art = f.art; else delete w.art;
     if (verb) w.verb = verb; else delete w.verb;
     ST.saveWord(w);

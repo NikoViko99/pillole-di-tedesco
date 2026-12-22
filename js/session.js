@@ -6,6 +6,7 @@
   const U = PT.util, SRS = PT.srs;
 
   const REPEAT_AFTER = 5; // "Non la sapevo": la carta torna dopo 5 altre carte
+  const UNLOCK_DAYS = 7;  // Perfekt e Präteritum: solo quando la carta del presente ha almeno questo intervallo
 
   function st(db, id) { return db.progress.get(id) || SRS.emptyState(); }
   function active(db) { return Array.from(db.words.values()).filter(w => w.active !== false); }
@@ -36,8 +37,12 @@
     const lv = db.meta.settings.levels || [];
     return !!w.user || lv.includes(w.level);
   }
+  // Le carte dei tempi verbali (w.base = carta del presente) aspettano che il presente sia solido
+  function unlocked(db, w) {
+    return !w.base || st(db, w.base).interval >= UNLOCK_DAYS;
+  }
   function newList(db, words) {
-    return (words || active(db)).filter(w => SRS.isNew(st(db, w.id)) && levelOk(db, w));
+    return (words || active(db)).filter(w => SRS.isNew(st(db, w.id)) && levelOk(db, w) && unlocked(db, w));
   }
 
   // Ordine delle parole nuove: prima quelle aggiunte a mano (in ordine di inserimento),
@@ -52,8 +57,10 @@
       const queues = {}, total = {}, intro = {};
       for (const w of active(db)) {
         if (w.user || w.level !== lv) continue;
+        const isNew = SRS.isNew(st(db, w.id));
+        if (isNew && !unlocked(db, w)) continue; // non ancora proponibile: non conta nel mix
         total[w.type] = (total[w.type] || 0) + 1;
-        if (!SRS.isNew(st(db, w.id))) intro[w.type] = (intro[w.type] || 0) + 1;
+        if (!isNew) intro[w.type] = (intro[w.type] || 0) + 1;
       }
       for (const w of cands) {
         if (w.user || w.level !== lv) continue;
@@ -199,7 +206,7 @@
   }
 
   PT.session = {
-    REPEAT_AFTER, active, dueList, seenList, newList, orderNew, planDaily, buildDaily, buildReview, buildTheme,
+    REPEAT_AFTER, UNLOCK_DAYS, active, dueList, seenList, newList, orderNew, planDaily, buildDaily, buildReview, buildTheme,
     themeWords, countTheme, current, ordinal, answer, prune, streakDays
   };
 })(typeof window !== 'undefined' ? window : globalThis);

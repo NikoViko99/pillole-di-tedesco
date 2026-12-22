@@ -6,7 +6,7 @@
 
   const DB_NAME = 'pillole-di-tedesco';
   const DB_VERSION = 1;
-  const DATA_FORMAT = 2; // versione del formato dati (backup e import); 2 = livello e tipi nuovi
+  const DATA_FORMAT = 3; // versione del formato dati (backup e import); 2 = livello e tipi nuovi, 3 = tempi verbali e frase in italiano
 
   const DEFAULT_SETTINGS = {
     perSession: 20,      // carte per sessione
@@ -63,11 +63,13 @@
   }
 
   // Aggiunge le parole del mazzo che mancano; non tocca il contenuto di quelle presenti né quelle eliminate.
-  // Allinea solo i dati di servizio delle parole già salvate: livello mancante e frequenza (dal mazzo)
-  // e temi del prototipo che non esistono più.
+  // Nelle parole già salvate completa solo ciò che l'utente non ha toccato: livello mancante, frequenza,
+  // traduzione della frase, frasi sostituite nel mazzo, temi del prototipo che non esistono più.
+  // Passando alla versione 3 i verbi del mazzo tengono solo il presente: gli altri tempi hanno carte proprie.
   async function mergeDeck() {
     const deleted = new Set(db.meta.deleted);
     const byId = new Map(PT.deck.WORDS.map(w => [w.id, w]));
+    const splitVerbs = (db.meta.deckVersion || 0) < 3;
     const changed = [];
     for (const w of db.words.values()) {
       const d = byId.get(w.id);
@@ -75,6 +77,12 @@
       if (d && !w.user) {
         if (!w.level) { w.level = d.level; ch = true; }
         if (w.freq !== d.freq) { w.freq = d.freq; ch = true; }
+        const old = PT.deck.EX_OLD[w.id];
+        if (old && w.ex === old) { w.ex = d.ex; w.exIt = d.exIt; ch = true; }
+        if (w.exIt == null && w.ex === d.ex) { w.exIt = d.exIt; ch = true; }
+        if (splitVerbs && !d.base && d.verb && w.verb) {
+          for (const k of ['aux', 'part', 'prat']) if (k in w.verb && !(k in d.verb)) { delete w.verb[k]; ch = true; }
+        }
       }
       if (!PT.deck.THEMES.includes(w.theme) && PT.deck.OLD_THEMES[w.theme]) {
         w.theme = d && !w.user ? d.theme : PT.deck.OLD_THEMES[w.theme];

@@ -67,6 +67,14 @@
 
     if (input === word.de) return res('right', 'Giusta');
     if (foldDe(input) === foldDe(word.de)) return res('partial', formMessage(input, word.de) + ': ' + word.de, input, word.de, 0);
+    if (word.tense === 'perf') {
+      // "hat/ist … participio": spiega l'errore quando il participio è giusto
+      const aux = word.de.split(' ')[0], tail = word.de.slice(aux.length + 1);
+      const sp = input.indexOf(' ');
+      const first = (sp > 0 ? input.slice(0, sp) : '').toLowerCase(), rest = sp > 0 ? input.slice(sp + 1) : input;
+      if (foldDe(input) === foldDe(tail)) return res('wrong', 'Manca l\u2019ausiliare: ' + aux);
+      if (foldDe(rest) === foldDe(tail) && (first === 'hat' || first === 'ist')) return res('wrong', 'Ausiliare errato: ' + aux);
+    }
     return res('wrong', 'Risposta errata');
   }
 

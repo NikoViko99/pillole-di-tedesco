@@ -43,7 +43,7 @@
       .map(w => {
         const s = db.progress.get(w.id) || PT.srs.emptyState();
         const de = w.type === 'noun' ? A[w.art] + ' ' + w.de : w.de;
-        return [de, w.it.join(', '), T[w.type] + (w.art === 'pl' ? ' (plurale)' : ''), w.level || '', w.theme,
+        return [de, w.it.join(', '), T[w.type] + (w.art === 'pl' ? ' (plurale)' : '') + (w.tense ? ' (' + PT.deck.TENSES[w.tense] + ')' : ''), w.level || '', w.theme,
           s.seen, s.right, s.wrong, s.seen ? s.interval : '', s.last || '', s.due || '', w.active === false ? 'no' : 'sì'];
       });
     const text = '\ufeff' + [head].concat(rows).map(r => r.map(q).join(';')).join('\r\n');
@@ -131,6 +131,9 @@
       if (typeof w.de !== 'string' || typeof w.theme !== 'string') return fail('values', 'Testo non valido nella ' + name(w, i) + '.');
       if (w.level != null && !PT.deck.LEVELS.includes(w.level)) {
         return fail('values', 'Livello non valido nella ' + name(w, i) + ': deve essere tra A1 e C2.');
+      }
+      if (w.tense != null && (!PT.deck.TENSES[w.tense] || typeof w.base !== 'string' || typeof w.inf !== 'string')) {
+        return fail('values', 'Tempo verbale non valido nella ' + name(w, i) + '.');
       }
     }
     for (const [id, s] of Object.entries(data.progress)) {

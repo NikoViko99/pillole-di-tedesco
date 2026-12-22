@@ -2,7 +2,7 @@
    Strategia "prima la rete": con connessione arrivano sempre i file aggiornati,
    senza connessione, se la rete tarda più di 4 secondi o se l'hosting dà errore
    si usano quelli salvati. */
-const VERSION = '0.2.2'; // deve coincidere con js/version.js e version.json
+const VERSION = '0.3.0'; // deve coincidere con js/version.js e version.json
 const CACHE = 'pillole-' + VERSION;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
