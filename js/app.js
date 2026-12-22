@@ -40,12 +40,35 @@
     checking = false;
   }
 
+  // Passa alla versione nuova: aspetta che sia scaricata per intero, la attiva e solo allora ricarica.
+  // Finché non è pronta l'app resta usabile; se qualcosa va storto resta la versione attuale.
+  let updating = false;
   async function update() {
+    if (updating) return;
+    const sw = navigator.serviceWorker;
+    const reg = sw && await sw.getRegistration().catch(() => null);
+    if (!reg) { location.reload(); return; }
+    updating = true;
+    PT.ui.setUpdating(true);
+    const stop = () => {
+      if (!updating) return;
+      updating = false;
+      PT.ui.setUpdating(false);
+      PT.ui.toast('Aggiornamento non riuscito: riprova tra poco');
+    };
+    const timer = setTimeout(stop, 60000);
+    sw.addEventListener('controllerchange', () => { if (updating) { clearTimeout(timer); location.reload(); } });
     try {
-      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-      if (reg) await reg.update();
-    } catch (e) { /* si ricarica comunque */ }
-    location.reload();
+      if (!reg.waiting) await reg.update();
+      const next = reg.waiting || reg.installing;
+      if (!next) { clearTimeout(timer); location.reload(); return; } // la versione nuova è già attiva
+      const go = () => {
+        if (next.state === 'installed') next.postMessage('attiva');
+        else if (next.state === 'redundant') { clearTimeout(timer); stop(); }
+      };
+      next.addEventListener('statechange', go);
+      go();
+    } catch (e) { clearTimeout(timer); stop(); }
   }
 
   function registerSW() {

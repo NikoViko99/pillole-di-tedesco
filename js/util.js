@@ -100,7 +100,35 @@
     return a;
   }
 
+  // Mette in grassetto nella frase le parole indicate, cercate in ordine come parole intere.
+  // Restituisce null se non le trova tutte.
+  function boldWords(text, words) {
+    const letter = c => c !== undefined && /[A-Za-z\u00c0-\u024f-]/.test(c);
+    let out = '', pos = 0;
+    for (const w of words) {
+      let i = w ? text.toLowerCase().indexOf(w.toLowerCase(), pos) : -1;
+      while (i >= 0 && (letter(text[i - 1]) || letter(text[i + w.length]))) i = text.toLowerCase().indexOf(w.toLowerCase(), i + 1);
+      if (i < 0) return null;
+      out += escapeHtml(text.slice(pos, i)) + '<b>' + escapeHtml(text.slice(i, i + w.length)) + '</b>';
+      pos = i + w.length;
+    }
+    return out + escapeHtml(text.slice(pos));
+  }
+  // Frase d'esempio con la parola della carta in grassetto: usa word.mark, altrimenti cerca la parola
+  // stessa o (verbi aggiunti a mano) una delle forme coniugate; se non la trova, frase senza grassetto.
+  function exampleHtml(word) {
+    const v = word.verb || {};
+    const tries = [word.mark && word.mark.split('|'), word.de.split(' ')]
+      .concat([].concat(v.pres || [], v.prat || [], v.part || []).map(f => f.split(' ')));
+    for (const t of tries) {
+      const h = t && boldWords(word.ex, t);
+      if (h) return h;
+    }
+    return escapeHtml(word.ex);
+  }
+
   PT.util = {
+    boldWords, exampleHtml,
     pad, todayStr, addDays, diffDays, isValidDay, stampForFile, formatDays,
     escapeHtml, collapseSpaces, stripAccents, diffPositions, highlightHtml, shuffle
   };

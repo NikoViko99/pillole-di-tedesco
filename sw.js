@@ -1,8 +1,8 @@
-/* Pillole di tedesco – service worker: funzionamento offline.
-   Strategia "prima la rete": con connessione arrivano sempre i file aggiornati,
-   senza connessione, se la rete tarda più di 4 secondi o se l'hosting dà errore
-   si usano quelli salvati. */
-const VERSION = '0.3.0'; // deve coincidere con js/version.js e version.json
+/* Pillole di tedesco – service worker: funzionamento offline e aggiornamenti.
+   Regola: l'app usa sempre una copia salvata completa, tutta della stessa versione.
+   La versione nuova si scarica per intero in una copia a parte e resta in attesa; subentra quando
+   l'utente tocca "Aggiorna" (messaggio 'attiva') o alla prima apertura dopo aver chiuso l'app. */
+const VERSION = '0.3.1'; // deve coincidere con js/version.js e version.json
 const CACHE = 'pillole-' + VERSION;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
@@ -11,19 +11,27 @@ const FILES = [
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 
+// Scarica tutti i file; se ne manca uno, o l'hosting serve ancora file vecchi, l'installazione fallisce
+// e si riprova più tardi: nel frattempo l'app continua con la copia che ha.
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE)
-    .then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))
-    .then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.all(FILES.map(async f => {
+      const res = await fetch(f + '?v=' + VERSION, { cache: 'reload' });
+      if (!res.ok) throw new Error(f + ': ' + res.status);
+      if (f === 'js/version.js' && !(await res.clone().text()).includes("'" + VERSION + "'")) throw new Error('file non ancora aggiornati');
+      await cache.put(f, res);
+    }));
+  })());
 });
+
+self.addEventListener('message', e => { if (e.data === 'attiva') self.skipWaiting(); });
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
     .then(keys => Promise.all(keys.filter(k => k.startsWith('pillole-') && k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
-
-function timeout(ms) { return new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms)); }
 
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -32,16 +40,7 @@ self.addEventListener('fetch', e => {
   if (url.pathname.endsWith('/version.json')) return; // sempre dalla rete
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const key = req.mode === 'navigate' ? 'index.html' : req;
-    try {
-      const res = await Promise.race([fetch(url.href, { cache: 'no-cache', credentials: 'same-origin' }), timeout(4000)]);
-      if (res.ok) { cache.put(key, res.clone()); return res; }
-      // l'hosting risponde con un errore (404, 503…): meglio la copia salvata, se c'è
-      return (await cache.match(key, { ignoreSearch: true })) || res;
-    } catch (err) {
-      const hit = await cache.match(key, { ignoreSearch: true });
-      if (hit) return hit;
-      throw err;
-    }
+    const hit = await cache.match(req.mode === 'navigate' ? 'index.html' : req, { ignoreSearch: true });
+    return hit || fetch(req);
   })());
 });

@@ -19,6 +19,15 @@
 <body>
   <!-- Fascia fissa e opaca in cima: senza, iOS 26+ sfuma la parte alta delle app web installate -->
   <div id="topedge" aria-hidden="true"></div>
+  <script>
+    // Rete di sicurezza: se dopo 10 secondi l'app non è partita, offre di riaprirla invece di restare vuota
+    setTimeout(function () {
+      if (document.getElementById('tabbar').children.length) return;
+      document.getElementById('app').innerHTML = '<div class="screen center"><h1>Pillole di tedesco</h1>' +
+        '<p>L\u2019app non si è aperta del tutto. I tuoi dati sono al sicuro.</p>' +
+        '<button class="btn primary" onclick="location.reload()">Riprova</button></div>';
+    }, 10000);
+  </script>
   <main id="app"></main>
   <nav id="tabbar" aria-label="Sezioni"></nav>
   <div id="overlay"></div>

@@ -27,7 +27,7 @@
     words: { q: '', type: '', theme: '', level: '' },
     stats: { sort: 'wrong', dir: 'desc', unseen: false },
     theme: { theme: D.THEMES[0], filter: 'all' },
-    form: null, imp: null, newVersion: null
+    form: null, imp: null, newVersion: null, updating: false
   };
 
   const today = () => U.todayStr();
@@ -91,7 +91,9 @@
 
   function versionBanner() {
     if (!ui.newVersion) return '';
-    return `<div class="banner"><span class="grow">È disponibile la versione ${esc(ui.newVersion)}.</span><button data-act="update">Aggiorna</button></div>`;
+    return ui.updating
+      ? `<div class="banner"><span class="grow">Scarico la versione ${esc(ui.newVersion)}…</span></div>`
+      : `<div class="banner"><span class="grow">È disponibile la versione ${esc(ui.newVersion)}.</span><button data-act="update">Aggiorna</button></div>`;
   }
 
   // ---------- Home ----------
@@ -220,7 +222,7 @@
     const tr = esc(w.it.join(', ')) + (par ? ' <span class="muted">(' + esc(par) + ')</span>' : '');
     const band = w.type === 'noun'
       ? `<div class="band ${w.art}">${D.ARTICLES[w.art]}${w.art === 'pl' ? '<small>plurale</small>' : ''}</div>` : '';
-    const ex = w.ex ? `<div class="ex">${esc(w.ex)}</div>${w.exIt ? `<div class="ex-it">${esc(w.exIt)}</div>` : ''}` : '';
+    const ex = w.ex ? `<div class="ex">${U.exampleHtml(w)}</div>${w.exIt ? `<div class="ex-it">${esc(w.exIt)}</div>` : ''}` : '';
     return `${band}<div class="back-body"><div class="back-in"><div class="word">${esc(w.de)}</div><div class="tr">${tr}</div>
       ${w.type === 'verb' ? verbHtml(w) : ''}${ex}</div></div>`;
   }
@@ -525,6 +527,7 @@
       de, type: f.type, level: f.level, it, note: clean(f.note), theme: f.theme, ex: clean(f.ex), exIt: clean(f.exIt)
     });
     if (f.type !== 'verb') { delete w.tense; delete w.base; delete w.inf; }
+    if (old && old.ex !== w.ex) delete w.mark; // frase cambiata: le parole in grassetto si cercano di nuovo
     if (f.type === 'noun') w.art = f.art; else delete w.art;
     if (verb) w.verb = verb; else delete w.verb;
     ST.saveWord(w);
@@ -586,6 +589,11 @@
         <button class="set-row" data-act="go" data-s="backup"><span class="lbl">Backup<small>ultimo: ${bi.text}</small></span>${bi.old ? '<span class="dot mid"></span>' : ''}<span class="chev">›</span></button>
       </div>
       <p class="muted small center">Le modifiche ai numeri valgono dalla prossima sessione;<br>per lo Studio giornaliero già iniziato oggi, da domani.</p>
+      <h2>Ricomincia da zero</h2>
+      <div class="panel settings">
+        <button class="set-row" data-act="askReset" data-v="progress"><span class="lbl">Azzera i progressi<small>tutte le parole tornano nuove</small></span><span class="chev">›</span></button>
+        <button class="set-row" data-act="askReset" data-v="all"><span class="lbl">Cancella tutto<small>come appena installata</small></span><span class="chev">›</span></button>
+      </div>
       <div class="version">Pillole di tedesco · versione ${esc(root.APP_VERSION || '')}</div>
     </div>`;
   }
@@ -738,6 +746,30 @@
         <button class="btn danger" data-act="doDelete" data-id="${esc(w.id)}">Elimina</button>
         <button class="btn" data-act="closeSheet">Annulla</button>`);
     },
+    askReset(el) {
+      const all = el.dataset.v === 'all';
+      sheet(`<div class="title">${all ? 'Cancellare tutto?' : 'Azzerare i progressi?'}</div>
+        <div class="text">${all
+          ? 'Spariscono progressi, statistiche, parole aggiunte, modifiche ed eliminazioni. Le impostazioni tornano quelle iniziali.'
+          : 'Tutte le parole tornano nuove; statistiche, giorni di fila e sessione di oggi ripartono da zero. Le impostazioni e le parole che hai aggiunto, modificato o eliminato restano come sono.'}
+          Non si può annullare: se vuoi una copia, fai prima un backup.</div>
+        <button class="btn danger" data-act="doReset" data-v="${el.dataset.v}">${all ? 'Cancella tutto' : 'Azzera i progressi'}</button>
+        <button class="btn" data-act="go" data-s="backup">Fai prima un backup</button>
+        <button class="btn" data-act="closeSheet">Annulla</button>`);
+    },
+    async doReset(el) {
+      const all = el.dataset.v === 'all';
+      closeSheet();
+      try {
+        if (all) await ST.resetAll(); else await ST.resetProgress();
+        ui.study = null; ui.form = null; ui.imp = null;
+        PT.app.applyTheme();
+        go('home');
+        toast(all ? 'Cancellato tutto' : 'Progressi azzerati');
+      } catch (err) {
+        toast('Operazione non riuscita: ' + (err && err.message ? err.message : err));
+      }
+    },
     doDelete(el) { ST.deleteWord(el.dataset.id); closeSheet(); render(); toast('Parola eliminata'); },
 
     fType(el) { ui.form.type = el.dataset.v; render(); },
@@ -848,5 +880,6 @@
   }
 
   PT.ui = { ui, render, go, bind, renderTabbar, resumeIfNeeded, toast, onVisible,
+    setUpdating(b) { ui.updating = b; if (['home', 'settings'].includes(ui.screen)) render(); },
     setNewVersion(v) { ui.newVersion = v; if (['home', 'settings'].includes(ui.screen)) render(); } };
 })(window);

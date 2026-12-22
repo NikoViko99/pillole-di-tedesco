@@ -80,6 +80,7 @@
         const old = PT.deck.EX_OLD[w.id];
         if (old && w.ex === old) { w.ex = d.ex; w.exIt = d.exIt; ch = true; }
         if (w.exIt == null && w.ex === d.ex) { w.exIt = d.exIt; ch = true; }
+        if (d.mark && w.mark !== d.mark && w.ex === d.ex) { w.mark = d.mark; ch = true; }
         if (splitVerbs && !d.base && d.verb && w.verb) {
           for (const k of ['aux', 'part', 'prat']) if (k in w.verb && !(k in d.verb)) { delete w.verb[k]; ch = true; }
         }
@@ -159,6 +160,25 @@
     await load();
   }
 
+  // Azzera solo i progressi: tutte le parole tornano nuove. Restano parole, modifiche, eliminazioni e impostazioni.
+  async function resetProgress() {
+    db.progress.clear();
+    db.meta.daysDone = [];
+    ['daily', 'other', 'resume'].forEach(k => { delete db.meta[k]; });
+    await write(['progress', 'meta'], t => {
+      t.objectStore('progress').clear();
+      const m = t.objectStore('meta');
+      m.put([], 'daysDone');
+      ['daily', 'other', 'resume'].forEach(k => m.delete(k));
+    });
+  }
+
+  // Cancella tutto e ricarica il mazzo: come appena installata
+  async function resetAll() {
+    await write(['words', 'progress', 'meta'], t => ['words', 'progress', 'meta'].forEach(s => t.objectStore(s).clear()));
+    await load();
+  }
+
   async function askPersistence() {
     try {
       if (navigator.storage && navigator.storage.persist) return await navigator.storage.persist();
@@ -166,5 +186,5 @@
     return false;
   }
 
-  PT.store = { db, load, saveWord, deleteWord, setMeta, saveAnswer, replaceAll, askPersistence, DEFAULT_SETTINGS, DATA_FORMAT };
+  PT.store = { db, load, saveWord, deleteWord, setMeta, saveAnswer, replaceAll, resetProgress, resetAll, askPersistence, DEFAULT_SETTINGS, DATA_FORMAT };
 })(typeof window !== 'undefined' ? window : globalThis);
